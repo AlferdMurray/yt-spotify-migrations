@@ -58,7 +58,11 @@ export default function SpotifyRedirect() {
                         console.warn('postMessage to opener failed', err);
                     } finally {
                         setTimeout(() => {
-                            window.close();
+                            try {
+                                window.close();
+                            } catch (e) {
+                                console.warn('Could not close window due to COOP policy:', e);
+                            }
                         }, 150);
                     }
                 }
@@ -73,7 +77,11 @@ export default function SpotifyRedirect() {
                 }
             } finally {
                 setTimeout(() => {
-                    window.close();
+                    try {
+                        window.close();
+                    } catch (e) {
+                        console.warn('Could not close window due to COOP policy:', e);
+                    }
                 }, 150);
             }
         }

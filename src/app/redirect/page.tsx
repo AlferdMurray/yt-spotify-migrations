@@ -34,7 +34,11 @@ export default function Redirect() {
         if (window.opener) {
             window.opener.postMessage({ token: data.refresh_token, which: "source" }, window.location.origin);
             setTimeout(() => {
-                window.close();
+                try {
+                    window.close();
+                } catch (e) {
+                    console.warn('Could not close window due to COOP policy:', e);
+                }
             }, 150);
         }
     }

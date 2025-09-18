@@ -189,7 +189,20 @@ export default function Migration() {
 
         eventSource.onerror = (error) => {
             console.error('SSE error:', error);
-            eventSource.close();
+            // Check if the connection is still open before closing
+            if (eventSource.readyState !== EventSource.CLOSED) {
+                console.log('Attempting to reconnect SSE in 3 seconds...');
+                eventSource.close();
+                
+                // Attempt to reconnect after a delay
+                setTimeout(() => {
+                    if (user?.id) {
+                        console.log('Reconnecting SSE for user:', user.id);
+                        // This will trigger the useEffect to run again and create a new connection
+                        window.location.reload();
+                    }
+                }, 3000);
+            }
         };
 
         return () => {
@@ -606,7 +619,19 @@ export default function Migration() {
                 } finally {
                     debugger
                     window.removeEventListener("message", handleMessage);
-                    if (authWindow && !authWindow.closed) authWindow.close();
+                    try {
+                        if (authWindow && !authWindow.closed) authWindow.close();
+                    } catch (e) {
+                        // Ignore COOP policy errors when checking window.closed
+                        console.warn('Could not check window.closed due to COOP policy');
+                        if (authWindow) {
+                            try {
+                                authWindow.close();
+                            } catch (closeError) {
+                                console.warn('Could not close auth window:', closeError);
+                            }
+                        }
+                    }
                     window.focus();
                     if (which === "source") {
                         setTimeout(() => handleAuthentication("target"), 200);
@@ -662,7 +687,24 @@ export default function Migration() {
                     console.log("ln543");
                     window.removeEventListener("message", handleMessage);
                     console.log("ln545");
-                    if (authWindow && !authWindow.closed) { console.log("inside IF"); authWindow.close(); } else { console.log("inside ELSE"); }
+                    try {
+                        if (authWindow && !authWindow.closed) { 
+                            console.log("inside IF"); 
+                            authWindow.close(); 
+                        } else { 
+                            console.log("inside ELSE"); 
+                        }
+                    } catch (e) {
+                        // Ignore COOP policy errors when checking window.closed
+                        console.warn('Could not check window.closed due to COOP policy');
+                        if (authWindow) {
+                            try {
+                                authWindow.close();
+                            } catch (closeError) {
+                                console.warn('Could not close auth window:', closeError);
+                            }
+                        }
+                    }
                     console.log("ln547");
                     window.focus();
                     if (which === "source" && (localStorage && !localStorage.getItem('spotifyTargetCode'))) {
@@ -709,11 +751,11 @@ export default function Migration() {
                 <div className="mt-8 grid place-items-center text-center gap-3">
                     <div className="flex items-center gap-6 text-5xl">
                         <span>
-                            <img src={mode === "spotify-to-spotify" ? "http://tunemymusic.com/images/platformsLogo/Spotify.svg" : "http://tunemymusic.com/images/platformsLogo/YouTubeMediaConnect.svg"} alt="Spotify" className="w-15 h-15" />
+                            <img src={mode === "spotify-to-spotify" ? "https://tunemymusic.com/images/platformsLogo/Spotify.svg" : "https://tunemymusic.com/images/platformsLogo/YouTubeMediaConnect.svg"} alt="Spotify" className="w-15 h-15" />
                         </span>
                         <TransferIcon />
                         <span className="text-red-500">
-                            <img src="http://tunemymusic.com/images/platformsLogo/Spotify.svg" alt="Spotify" className="w-15 h-15" />
+                            <img src="https://tunemymusic.com/images/platformsLogo/Spotify.svg" alt="Spotify" className="w-15 h-15" />
                         </span>
                     </div>
                     <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">Transferring your music</h1>
@@ -950,11 +992,11 @@ export default function Migration() {
                         <div className="flex items-center gap-6 text-5xl">
                             <span>
                                 {/* <h1>HIIII</h1> */}
-                                <img src="http://tunemymusic.com/images/platformsLogo/YouTubeMediaConnect.svg" alt="Spotify" className="w-15 h-15" />
+                                <img src="https://tunemymusic.com/images/platformsLogo/YouTubeMediaConnect.svg" alt="Spotify" className="w-15 h-15" />
                             </span>
                             <TransferIcon />
                             <span className="text-red-500">
-                                <img src="http://tunemymusic.com/images/platformsLogo/Spotify.svg" alt="Spotify" className="w-15 h-15" />
+                                <img src="https://tunemymusic.com/images/platformsLogo/Spotify.svg" alt="Spotify" className="w-15 h-15" />
                             </span>
                         </div>
                         <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">Transferring your music</h1>
