@@ -1,0 +1,231 @@
+{
+  "kind": "youtube#playlistListResponse",
+  "etag": "2RqDTVmXn-V5cRCKltBK5s-Zrlg",
+  "nextPageToken": "CAUQAA",
+  "pageInfo": {
+    "totalResults": 7,
+    "resultsPerPage": 5
+  },
+  "items": [
+    {
+      "kind": "youtube#playlist",
+      "etag": "Xttzz2R-hAHCqc-M3IG7R9C5aXU",
+      "id": "PLDV0Fjb0JnTOUEWjwtcAFF6XTdPo72oVN",
+      "snippet": {
+        "publishedAt": "2025-09-17T05:58:29.87381Z",
+        "channelId": "UCzcMkLTgB8-EQ2Hlf6hUB2Q",
+        "title": "Vid playlist",
+        "description": "",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/GlcHXUvCuAo/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/GlcHXUvCuAo/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/GlcHXUvCuAo/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          },
+          "standard": {
+            "url": "https://i.ytimg.com/vi/GlcHXUvCuAo/sddefault.jpg",
+            "width": 640,
+            "height": 480
+          },
+          "maxres": {
+            "url": "https://i.ytimg.com/vi/GlcHXUvCuAo/maxresdefault.jpg",
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "channelTitle": "Alfred Murray",
+        "localized": {
+          "title": "Vid playlist",
+          "description": ""
+        }
+      },
+      "contentDetails": {
+        "itemCount": 1
+      }
+    },
+    {
+      "kind": "youtube#playlist",
+      "etag": "OXsm8Y6vO62i3B32ikyu4dtCXhQ",
+      "id": "PLDV0Fjb0JnTPSDOomXDeZs2cqHtRT_wPg",
+      "snippet": {
+        "publishedAt": "2025-09-17T05:55:39.01802Z",
+        "channelId": "UCzcMkLTgB8-EQ2Hlf6hUB2Q",
+        "title": "Music Playlist",
+        "description": "ABHfiuseorjdfkpgl;",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/Q_2KGjfMBRs/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/Q_2KGjfMBRs/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/Q_2KGjfMBRs/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          },
+          "standard": {
+            "url": "https://i.ytimg.com/vi/Q_2KGjfMBRs/sddefault.jpg",
+            "width": 640,
+            "height": 480
+          },
+          "maxres": {
+            "url": "https://i.ytimg.com/vi/Q_2KGjfMBRs/maxresdefault.jpg",
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "channelTitle": "Alfred Murray",
+        "localized": {
+          "title": "Music Playlist",
+          "description": "ABHfiuseorjdfkpgl;"
+        }
+      },
+      "contentDetails": {
+        "itemCount": 4
+      }
+    },
+    {
+      "kind": "youtube#playlist",
+      "etag": "9f2zl7uKyi1WcSUmXNPo5Wjf154",
+      "id": "PLDV0Fjb0JnTM2--5KcqcJ8jAJAAcMt3JF",
+      "snippet": {
+        "publishedAt": "2023-02-12T16:32:49.381616Z",
+        "channelId": "UCzcMkLTgB8-EQ2Hlf6hUB2Q",
+        "title": "John",
+        "description": "",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/K0_MMFUj-s4/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/K0_MMFUj-s4/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/K0_MMFUj-s4/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          },
+          "standard": {
+            "url": "https://i.ytimg.com/vi/K0_MMFUj-s4/sddefault.jpg",
+            "width": 640,
+            "height": 480
+          },
+          "maxres": {
+            "url": "https://i.ytimg.com/vi/K0_MMFUj-s4/maxresdefault.jpg",
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "channelTitle": "Alfred Murray",
+        "localized": {
+          "title": "John",
+          "description": ""
+        }
+      },
+      "contentDetails": {
+        "itemCount": 12
+      }
+    },
+    {
+      "kind": "youtube#playlist",
+      "etag": "4FLXeuczTiNFt10zHrh576VeOuo",
+      "id": "PLDV0Fjb0JnTMbUBMo0-MSPnkvUfGyL79g",
+      "snippet": {
+        "publishedAt": "2022-10-01T11:02:07.882952Z",
+        "channelId": "UCzcMkLTgB8-EQ2Hlf6hUB2Q",
+        "title": "Download",
+        "description": "",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/VuNIsY6JdUw/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/VuNIsY6JdUw/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/VuNIsY6JdUw/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          },
+          "standard": {
+            "url": "https://i.ytimg.com/vi/VuNIsY6JdUw/sddefault.jpg",
+            "width": 640,
+            "height": 480
+          },
+          "maxres": {
+            "url": "https://i.ytimg.com/vi/VuNIsY6JdUw/maxresdefault.jpg",
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "channelTitle": "Alfred Murray",
+        "localized": {
+          "title": "Download",
+          "description": ""
+        }
+      },
+      "contentDetails": {
+        "itemCount": 20
+      }
+    },
+    {
+      "kind": "youtube#playlist",
+      "etag": "Vz0OnZUTE9dIVWROKmsQ5Jq-Z1M",
+      "id": "PLDV0Fjb0JnTMmHCUmxc7PNNMo_y3VKxEk",
+      "snippet": {
+        "publishedAt": "2022-03-07T11:45:02.831052Z",
+        "channelId": "UCzcMkLTgB8-EQ2Hlf6hUB2Q",
+        "title": "Fav",
+        "description": "",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/SD0hy2dR35w/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/SD0hy2dR35w/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/SD0hy2dR35w/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        },
+        "channelTitle": "Alfred Murray",
+        "localized": {
+          "title": "Fav",
+          "description": ""
+        }
+      },
+      "contentDetails": {
+        "itemCount": 2
+      }
+    }
+  ]
+}
