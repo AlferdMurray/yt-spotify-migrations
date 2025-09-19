@@ -31,7 +31,10 @@ export default function Redirect() {
             localStorage.setItem('ytSourceCode', data.refresh_token);
             localStorage.removeItem('sourceCreds');
         }
+        console.log("window.opener", window);
         if (window.opener) {
+            console.log("inside IF");
+            
             window.opener.postMessage({ token: data.refresh_token, which: "source" }, window.location.origin);
             setTimeout(() => {
                 try {
