@@ -1,6 +1,24 @@
 {
   "headers": [
     {
+      "source": "/redirect",
+      "headers": [
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "unsafe-none"
+        }
+      ]
+    },
+    {
+      "source": "/spotifyRedirect",
+      "headers": [
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "unsafe-none"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {
