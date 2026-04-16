@@ -69,6 +69,7 @@ interface PlaylistTrack {
   thumbnail: string;  
   status: 'pending' | 'completed' | 'not_found';
   sourceYtArtistName: string;
+  artists?: string[];
 }
 
 interface YouTubeVideoDetails {
@@ -253,7 +254,8 @@ export async function POST(request: NextRequest) {
             trackUrl: `https://www.youtube.com/watch?v=${videoId}`,
             thumbnail: item.snippet.thumbnails.medium?.url || item.snippet.thumbnails.default?.url || '',
             status: 'pending',
-            sourceYtArtistName: artistName
+            sourceYtArtistName: artistName,
+            artists: artistName ? [artistName] : []
           });
         }
 
@@ -369,7 +371,8 @@ export async function POST(request: NextRequest) {
         trackUrl: `https://www.youtube.com/watch?v=${item.snippet.resourceId.videoId}`,
         thumbnail: item.snippet.thumbnails.medium?.url || item.snippet.thumbnails.default?.url || '',
         status: 'pending' as const,
-        artistName: item.snippet.videoOwnerChannelTitle
+        sourceYtArtistName: item.snippet.videoOwnerChannelTitle || '',
+        artists: item.snippet.videoOwnerChannelTitle ? [item.snippet.videoOwnerChannelTitle] : []
       })));
 
       if (!likedData.nextPageToken) {

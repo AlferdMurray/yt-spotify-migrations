@@ -3,6 +3,8 @@ import axios from "axios";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
+import MigrationInsightsPanel, { type InsightFilter } from "@/app/_components/migration/MigrationInsightsPanel";
+import { isActionableStatus, type MigrationInsightsResponse, type MigrationTrackStatus } from "@/lib/migrationInsightsShared";
 // import {use}
 type Mode = "yt-to-spotify" | "spotify-to-spotify";
 const scopes = ['playlist-modify-public', 'playlist-modify-private', 'user-library-modify', 'user-library-read', 'user-read-playback-state', 'user-modify-playback-state', 'user-read-email']
@@ -15,8 +17,9 @@ interface connectionCredentials {
 
 export default function Migration() {
     const router = useRouter();
-    const { user, isAuthenticated } = useAuth();
+    const { user } = useAuth();
     const [mode, setMode] = useState<Mode>("spotify-to-spotify");
+    const modeRef = useRef<Mode>(mode);
     const [processed, setProcessed] = useState(0);
     const [totalTracks, setTotalTracks] = useState(0);
     const [isRunning, setIsRunning] = useState(false);
@@ -52,6 +55,14 @@ export default function Migration() {
     const [isLoadingConnect, setIsLoadingConnect] = useState(false);
     const [isFetchingPlaylists, setIsFetchingPlaylists] = useState(false);
     const [loadingPlaylistId, setLoadingPlaylistId] = useState<string | number | null>(null);
+    const [insights, setInsights] = useState<MigrationInsightsResponse | null>(null);
+    const [isLoadingInsights, setIsLoadingInsights] = useState(false);
+    const [insightFilter, setInsightFilter] = useState<InsightFilter>("actionable");
+    const [insightSearch, setInsightSearch] = useState("");
+
+    useEffect(() => {
+        modeRef.current = mode;
+    }, [mode]);
 
     useEffect(() => {
         if (user) {
@@ -104,7 +115,11 @@ export default function Migration() {
                             console.log('=== TRACK UPDATE DEBUG ===');
                             console.log('Event data:', { trackId: data.trackId, playlistId: data.playlistId, trackName: data.trackName });
 
-                            const newStatus = data.message && data.message.startsWith('Failed:') ? 'not_found' : 'completed';
+                            const newStatus: MigrationTrackStatus = data.trackStatus
+                                || (data.message && data.message.startsWith('Failed:') ? 'failed'
+                                    : data.message && data.message.startsWith('Not found:') ? 'not_found'
+                                        : data.message && data.message.startsWith('Matched candidate:') ? 'in_progress'
+                                            : 'completed');
                             console.log('New status will be:', newStatus);
 
                             // Update the appropriate playlist state based on current mode
@@ -146,9 +161,9 @@ export default function Migration() {
                             };
 
                             // Update the appropriate state based on current mode
-                            if (mode === "spotify-to-spotify") {
+                            if (modeRef.current === "spotify-to-spotify") {
                                 setSourceSpotifyPlaylists(updatePlaylistState);
-                            } else if (mode === "yt-to-spotify") {
+                            } else if (modeRef.current === "yt-to-spotify") {
                                 setSourceYtPlaylists(updatePlaylistState);
                             }
                         } else {
@@ -174,6 +189,7 @@ export default function Migration() {
                             setProcessed(data.progress.completedTracks);
                         }
                         setIsRunning(false);
+                        loadInsights(modeRef.current);
 
                         break;
 
@@ -213,10 +229,11 @@ export default function Migration() {
 
     // Sync processed count with actual UI state when not running
     useEffect(() => {
-        if (!isRunning && sourceSpotifyPlaylists.length > 0) {
-            const currentActualCount = sourceSpotifyPlaylists.reduce((total, playlist) => {
+        const activePlaylists = mode === "spotify-to-spotify" ? sourceSpotifyPlaylists : sourceYtPlaylists;
+        if (!isRunning && activePlaylists.length > 0) {
+            const currentActualCount = activePlaylists.reduce((total, playlist) => {
                 return total + (playlist.tracks || []).filter((track: any) =>
-                    (track.status === 'completed' || track.status === 'not_found') && track.selected !== false
+                    (track.status === 'completed' || track.status === 'not_found' || track.status === 'failed') && track.selected !== false
                 ).length;
             }, 0);
 
@@ -224,11 +241,10 @@ export default function Migration() {
                 setProcessed(currentActualCount);
             }
         }
-    }, [sourceSpotifyPlaylists, isRunning, processed]);
+    }, [mode, sourceSpotifyPlaylists, sourceYtPlaylists, isRunning, processed]);
 
 
     async function getCreds() {
-        debugger
         console.log(user);
 
         const creds = await axios.post("/api/getAppDetails", {
@@ -247,6 +263,87 @@ export default function Migration() {
         setSourceCreds(creds.data.sourceCreds);
         setTargetCreds(creds.data.targetCreds);
         setSourceYtCreds(creds.data.sourceCredsYt);
+    }
+
+    async function loadInsights(targetMode: Mode = mode) {
+        if (!user?.id) {
+            return;
+        }
+
+        try {
+            setIsLoadingInsights(true);
+            const response = await axios.post("/api/getMigrationInsights", {
+                userId: user.id,
+                mode: targetMode,
+            });
+            setInsights(response.data);
+        } catch (error) {
+            console.error("Failed to load migration insights", error);
+        } finally {
+            setIsLoadingInsights(false);
+        }
+    }
+
+    function handleExportInsights() {
+        if (!insights) {
+            return;
+        }
+
+        const header = [
+            "Playlist",
+            "Source Track",
+            "Source Artists",
+            "Status",
+            "Target Track",
+            "Target Artists",
+            "Confidence",
+            "Search Query",
+            "Match Strategy",
+            "Last Attempt",
+        ];
+
+        const rows = insights.tracks.map((track) => ([
+            track.playlistName,
+            track.sourceName,
+            track.sourceArtists.join(", "),
+            track.status,
+            track.targetName || "",
+            track.targetArtists?.join(", ") || "",
+            track.matchConfidence ?? "",
+            track.searchQuery || "",
+            track.matchStrategy || "",
+            track.lastMigrationAttempt || "",
+        ]));
+
+        const csv = [header, ...rows]
+            .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+            .join("\n");
+
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${mode}-migration-report.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+    }
+
+    function handleSelectActionableTracks() {
+        const applySelection = (playlists: any[]) => playlists.map((playlist) => ({
+            ...playlist,
+            tracks: (playlist.tracks || []).map((track: any) => ({
+                ...track,
+                selected: isActionableStatus(track.status),
+            }))
+        }));
+
+        if (mode === "spotify-to-spotify") {
+            setSourceSpotifyPlaylists((prev) => applySelection(prev));
+        } else {
+            setSourceYtPlaylists((prev) => applySelection(prev));
+        }
     }
 
     function TransferIcon() {
@@ -274,18 +371,18 @@ export default function Migration() {
         return 0;
     }, [sourceSpotifyPlaylists, sourceYtPlaylists, mode]);
 
-    // Calculate actual processed count from UI state (completed + not_found)
+    // Calculate actual processed count from UI state (completed + unresolved that already ran)
     const actualProcessedCount = useMemo(() => {
         if (mode === "spotify-to-spotify") {
             return sourceSpotifyPlaylists.reduce((total, playlist) => {
                 return total + (playlist.tracks || []).filter((track: any) =>
-                    (track.status === 'completed' || track.status === 'not_found') && track.selected !== false
+                    (track.status === 'completed' || track.status === 'not_found' || track.status === 'failed') && track.selected !== false
                 ).length;
             }, 0);
         } else if (mode === "yt-to-spotify") {
             return sourceYtPlaylists.reduce((total, playlist) => {
                 return total + (playlist.tracks || []).filter((track: any) =>
-                    (track.status === 'completed' || track.status === 'not_found') && track.selected !== false
+                    (track.status === 'completed' || track.status === 'not_found' || track.status === 'failed') && track.selected !== false
                 ).length;
             }, 0);
         }
@@ -297,20 +394,18 @@ export default function Migration() {
     const displayTotal = Math.max(totalTracks, totalSelectedTracks);
 
     const percent = useMemo(() => displayTotal > 0 ? Math.round((displayProcessed / displayTotal) * 100) : 0, [displayProcessed, displayTotal]);
-    const remaining = useMemo(() => Math.max(0, displayTotal - displayProcessed), [displayTotal, displayProcessed]);
-
-    // Check if there are any pending tracks across all playlists
-    const hasPendingTracks = useMemo(() => {
+    // Check if there are any actionable tracks across all playlists
+    const hasActionableTracks = useMemo(() => {
         if (mode === "spotify-to-spotify") {
             return sourceSpotifyPlaylists.some(playlist =>
                 (playlist.tracks || []).some((track: any) =>
-                    track.status === 'pending' && track.selected !== false
+                    track.status !== 'completed' && track.selected !== false
                 )
             );
         } else if (mode === "yt-to-spotify") {
             return sourceYtPlaylists.some(playlist =>
                 (playlist.tracks || []).some((track: any) =>
-                    track.status === 'pending' && track.selected !== false
+                    track.status !== 'completed' && track.selected !== false
                 )
             );
         }
@@ -343,6 +438,7 @@ export default function Migration() {
                 console.log(res.data, "res.data");
                 setSourceYtPlaylists(res.data);
             }
+            await loadInsights(mode);
         } catch (err) {
             console.error('Failed to fetch playlists', err);
         } finally {
@@ -352,7 +448,6 @@ export default function Migration() {
 
     async function handleStartMigration() {
         try {
-            debugger
             setIsRunning(true);
             setProcessed(0);
 
@@ -483,7 +578,9 @@ export default function Migration() {
         if (isExpanding && (!playlist.tracks || playlist.tracks.length === 0)) {
             try {
                 setLoadingPlaylistId(playlist.id ?? null);
-                const sourceCode = typeof window !== 'undefined' ? localStorage.getItem('spotifySourceCode') : null;
+                const sourceCode = typeof window !== 'undefined'
+                    ? localStorage.getItem(mode === "spotify-to-spotify" ? 'spotifySourceCode' : 'ytSourceCode')
+                    : null;
                 const res = await axios.post(mode === "spotify-to-spotify" ? '/api/getUserSpotifyPlaylists' : '/api/getUserYtPlaylists', {
                     userId: user?.id ?? '',
                     code: sourceCode,
@@ -492,7 +589,7 @@ export default function Migration() {
                 const tracks = (res.data && (res.data.tracks || res.data.items)) || [];
                 const normalized = tracks.map((t: any) => ({
                     id: t.id || t.track?.id || t.uri || Math.random().toString(36).slice(2),
-                    title: t.name || t.track?.name || t.title,
+                    name: t.name || t.track?.name || t.title,
                     artists: t.artists || t.track?.artists || [],
                     thumbnail: t.thumbnail || t.images?.[0]?.url || t.album?.images?.[0]?.url,
                     selected: true,
@@ -590,14 +687,12 @@ export default function Migration() {
 
     const handleAuthentication = (which: "source" | "target") => {
         try {
-            debugger
             const clientId = which === "source" ? sourceCreds.clientId : targetCreds.clientId;
             const authUrl = `https://accounts.spotify.com/authorize?client_id=${clientId}&response_type=code&redirect_uri=${process.env.NEXT_PUBLIC_REDIRECTURI}&scope=${encodeURIComponent(scopes.join(' '))}&state=${which}&show_dialog=true`;
 
             const authWindow = window.open(authUrl, "oauth_popup", "width=600,height=700");
 
             const handleMessage = async (event: any) => {
-                debugger
                 if (event.origin !== window.location.origin) return; // Security check
                 const { token, error, which: returnedWhich } = event.data || {};
                 if (returnedWhich && returnedWhich !== which) return;
@@ -617,7 +712,6 @@ export default function Migration() {
                         setIsTargetVerifed(true);
                     }
                 } finally {
-                    debugger
                     window.removeEventListener("message", handleMessage);
                     try {
                         if (authWindow && !authWindow.closed) authWindow.close();
@@ -663,7 +757,6 @@ export default function Migration() {
             });
             const authWindow = window.open(`${authUrl}?${params.toString()}`, "oauth_popup", "width=600,height=700");
             const handleMessage = async (event: any) => {
-                debugger
                 if (event.origin !== window.location.origin) return; // Security check
                 const { token, error, which: returnedWhich } = event.data || {};
                 if (returnedWhich && returnedWhich !== which) return;
@@ -683,7 +776,6 @@ export default function Migration() {
                         setIsTargetVerifed(true);
                     }
                 } finally {
-                    debugger
                     console.log("ln543");
                     window.removeEventListener("message", handleMessage);
                     console.log("ln545");
@@ -723,13 +815,13 @@ export default function Migration() {
 
 
     return (
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto max-w-6xl">
             {/* Toggle */}
             <div className="flex justify-center">
                 <div className="inline-flex items-center rounded-lg border border-white/10 bg-white/5 p-1">
                     <button
                         className={`inline-flex items-center gap-2 px-3 py-1.5 text-sm rounded-md transition-colors ${mode === "spotify-to-spotify" ? "bg-[var(--accent)] text-black font-semibold" : "hover:bg-white/10"}`}
-                        onClick={() => {setMode("spotify-to-spotify"); setSourceSpotifyPlaylists([]); setSourceYtPlaylists([]);}}
+                        onClick={() => {setMode("spotify-to-spotify"); setSourceSpotifyPlaylists([]); setSourceYtPlaylists([]); setInsights(null); setInsightSearch(''); setInsightFilter("actionable");}}
                         aria-pressed={mode === "spotify-to-spotify"}
                     >
                         <img src="https://tunemymusic.com/images/platformsLogo/Spotify.svg" alt="Spotify" className="block w-4 h-4" />
@@ -737,7 +829,7 @@ export default function Migration() {
                     </button>
                     <button
                         className={`ml-1 inline-flex items-center gap-2 px-3 py-1.5 text-sm rounded-md transition-colors ${mode === "yt-to-spotify" ? "bg-[var(--accent)] text-black font-semibold" : "hover:bg-white/10"}`}
-                        onClick={() => {setMode("yt-to-spotify"); setSourceSpotifyPlaylists([]); setSourceYtPlaylists([]);}}
+                        onClick={() => {setMode("yt-to-spotify"); setSourceSpotifyPlaylists([]); setSourceYtPlaylists([]); setInsights(null); setInsightSearch(''); setInsightFilter("actionable");}}
                         aria-pressed={mode === "yt-to-spotify"}
                     >
                         <img src="https://tunemymusic.com/images/platformsLogo/YouTubeMediaConnect.svg" alt="YouTube" className="block w-3 h-3" />
@@ -796,6 +888,21 @@ export default function Migration() {
                             {migrationStatus}
                         </div>
                     )}
+                </div>
+
+                <div className="mt-6">
+                    <MigrationInsightsPanel
+                        mode={mode}
+                        insights={insights}
+                        loading={isLoadingInsights}
+                        filter={insightFilter}
+                        searchValue={insightSearch}
+                        onFilterChange={setInsightFilter}
+                        onSearchChange={setInsightSearch}
+                        onRefresh={() => loadInsights(mode)}
+                        onExport={handleExportInsights}
+                        onSelectActionable={handleSelectActionableTracks}
+                    />
                 </div>
 
                 {/* Sections list or connect button */}
@@ -948,7 +1055,7 @@ export default function Migration() {
 
                 {/* Actions */}
                 <div className="mt-6 flex flex-wrap items-center gap-3">
-                    {!isRunning && hasPendingTracks && (
+                    {!isRunning && hasActionableTracks && (
                         <button
                             className="rounded-md bg-[var(--accent)] px-4 py-2 text-black font-semibold hover:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed"
                             onClick={handleStartMigration}
@@ -958,7 +1065,7 @@ export default function Migration() {
                             Start Transfer
                         </button>
                     )}
-                    {!isRunning && !hasPendingTracks && sourceSpotifyPlaylists.length > 0 && (
+                    {!isRunning && !hasActionableTracks && sourceSpotifyPlaylists.length > 0 && (
                         <div className="text-sm text-emerald-400 font-medium">
                             ✅ All selected tracks have been migrated!
                         </div>
@@ -969,7 +1076,7 @@ export default function Migration() {
                             Transferring...
                         </button>
                     )}
-                    {!isRunning && !hasPendingTracks && sourceSpotifyPlaylists.length > 0 && (
+                    {!isRunning && !hasActionableTracks && sourceSpotifyPlaylists.length > 0 && (
                         <button
                             className="rounded-md border border-white/10 px-4 py-2 text-sm hover:border-[var(--accent)]"
                             onClick={() => {
@@ -1037,6 +1144,21 @@ export default function Migration() {
                                 {migrationStatus}
                             </div>
                         )}
+                    </div>
+
+                    <div className="mt-6">
+                        <MigrationInsightsPanel
+                            mode={mode}
+                            insights={insights}
+                            loading={isLoadingInsights}
+                            filter={insightFilter}
+                            searchValue={insightSearch}
+                            onFilterChange={setInsightFilter}
+                            onSearchChange={setInsightSearch}
+                            onRefresh={() => loadInsights(mode)}
+                            onExport={handleExportInsights}
+                            onSelectActionable={handleSelectActionableTracks}
+                        />
                     </div>
 
                     {/* Sections list or connect button */}
@@ -1189,7 +1311,7 @@ export default function Migration() {
 
                     {/* Actions */}
                     <div className="mt-6 flex flex-wrap items-center gap-3">
-                        {!isRunning && hasPendingTracks && (
+                        {!isRunning && hasActionableTracks && (
                             <button
                                 className="rounded-md bg-[var(--accent)] px-4 py-2 text-black font-semibold hover:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed"
                                 onClick={handleStartMigration}
@@ -1199,7 +1321,7 @@ export default function Migration() {
                                 Start Transfer
                             </button>
                         )}
-                        {!isRunning && !hasPendingTracks && sourceYtPlaylists.length > 0 && (
+                        {!isRunning && !hasActionableTracks && sourceYtPlaylists.length > 0 && (
                             <div className="text-sm text-emerald-400 font-medium">
                                 ✅ All selected tracks have been migrated!
                             </div>
@@ -1210,7 +1332,7 @@ export default function Migration() {
                                 Transferring...
                             </button>
                         )}
-                        {!isRunning && !hasPendingTracks && sourceYtPlaylists.length > 0 && (
+                        {!isRunning && !hasActionableTracks && sourceYtPlaylists.length > 0 && (
                             <button
                                 className="rounded-md border border-white/10 px-4 py-2 text-sm hover:border-[var(--accent)]"
                                 onClick={() => {
@@ -1236,6 +1358,7 @@ function PlaylistRow({ playlist, loading, onExpand, onToggleTrack, onToggleAll }
     const availableTracks = (playlist.tracks || []).filter((t: any) => t.status !== 'completed');
     const selectedCount = availableTracks.filter((t: any) => t.selected !== false).length;
     const completedCount = (playlist.tracks || []).filter((t: any) => t.status === 'completed').length;
+    const reviewCount = (playlist.tracks || []).filter((t: any) => t.status === 'failed' || t.status === 'not_found').length;
     const total = availableTracks.length;
     const ratio = total > 0 ? Math.min(100, Math.round((selectedCount / total) * 100)) : 0;
     return (
@@ -1252,6 +1375,9 @@ function PlaylistRow({ playlist, loading, onExpand, onToggleTrack, onToggleAll }
                                 {selectedCount}/{total} selected
                                 {completedCount > 0 && (
                                     <span className="ml-2 text-emerald-400">({completedCount} completed)</span>
+                                )}
+                                {reviewCount > 0 && (
+                                    <span className="ml-2 text-amber-300">({reviewCount} needs review)</span>
                                 )}
                             </div>
                         </div>
@@ -1338,9 +1464,19 @@ function PlaylistRow({ playlist, loading, onExpand, onToggleTrack, onToggleAll }
 
 function StatusBadge({ status }: { status?: 'pending' | 'completed' | 'not_found' | string }) {
     const color = status === 'completed' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-        : status === 'not_found' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-            : 'bg-amber-500/20 text-amber-300 border-amber-500/30';
-    const label = status === 'completed' ? 'Completed' : status === 'not_found' ? 'Not found' : 'Pending';
+        : status === 'in_progress' ? 'bg-sky-500/20 text-sky-300 border-sky-500/30'
+            : status === 'failed' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                : status === 'not_found' ? 'bg-orange-500/20 text-orange-300 border-orange-500/30'
+                    : 'bg-amber-500/20 text-amber-300 border-amber-500/30';
+    const label = status === 'completed'
+        ? 'Completed'
+        : status === 'in_progress'
+            ? 'Matching'
+            : status === 'failed'
+                ? 'Failed'
+                : status === 'not_found'
+                    ? 'Not found'
+                    : 'Pending';
     return (
         <span className={`ml-2 shrink-0 rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-wide ${color}`}>{label}</span>
     );

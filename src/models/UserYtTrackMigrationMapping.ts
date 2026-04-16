@@ -23,6 +23,8 @@ export interface UserYtTrackMigrationMappingDocument extends Document {
   migrationErrorMessage?: string;
   searchQuery?: string; // The query used to search for this track on Spotify
   matchConfidence?: number; // Confidence score of the match (0-100)
+  matchStrategy?: string;
+  matchNotes?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -54,7 +56,9 @@ const UserYtTrackMigrationMappingSchema = new Schema<UserYtTrackMigrationMapping
     lastMigrationAttempt: { type: Date, default: null },
     migrationErrorMessage: { type: String, default: null },
     searchQuery: { type: String, default: null },
-    matchConfidence: { type: Number, default: null, min: 0, max: 100 }
+    matchConfidence: { type: Number, default: null, min: 0, max: 100 },
+    matchStrategy: { type: String, default: null },
+    matchNotes: { type: String, default: null }
   },
   { 
     collection: 'user_yt_tracks_migration_mappings', 

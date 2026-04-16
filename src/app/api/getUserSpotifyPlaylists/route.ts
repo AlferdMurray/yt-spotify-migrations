@@ -65,6 +65,7 @@ interface PlaylistTrack {
   trackUrl: string;
   thumbnail: string;  
   status: 'pending' | 'completed' | 'not_found';
+  artists?: string[];
 }
 
 // Next.js API route handler
@@ -148,7 +149,8 @@ export async function POST(request: NextRequest) {
             uri: t.uri,
             trackUrl: t.external_urls.spotify,
             thumbnail: t.album?.images?.[0]?.url ?? '',
-            status: 'pending'
+            status: 'pending',
+            artists: t.artists?.map((artist) => artist.name) || []
           });
         }
         nextUrl = tracksData.next;
@@ -195,7 +197,8 @@ export async function POST(request: NextRequest) {
         uri: item.track?.uri ?? '',
         trackUrl: item.track?.external_urls.spotify ?? '',
         thumbnail: item.track?.album?.images?.[0]?.url ?? '',
-        status: item.track?.status ?? 'pending'
+        status: item.track?.status ?? 'pending',
+        artists: item.track?.artists?.map((artist) => artist.name) || []
       })));
       if (!songsData.next) {
         break;

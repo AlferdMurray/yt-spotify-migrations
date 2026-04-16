@@ -5,7 +5,7 @@ import { connectToDatabase } from '@/lib/mongoose';
 import { AppDetail } from '@/models/AppDetail';
 import { UserSpotifyPlaylistMigrationMapping } from '@/models/UserSpotifyPlaylistMigrationMapping';
 import { UserSpotifyTrackMigrationMapping } from '@/models/UserSpotifyTrackMigrationMapping';
-import { broadcastMigrationEvent, type MigrationEvent } from '@/app/api/migration-events/route';
+import { broadcastMigrationEvent } from '@/lib/migrationEvents';
 
 // Type definitions
 interface RequestBody {
@@ -188,6 +188,7 @@ async function addTracksToPlaylistWithProgress(
           playlistName,
           trackId: track.spotifyTrackId,
           trackName: track.trackName,
+          trackStatus: 'completed',
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: processedCount,
@@ -223,6 +224,7 @@ async function addTracksToPlaylistWithProgress(
           playlistName,
           trackId: track.spotifyTrackId,
           trackName: track.trackName,
+          trackStatus: 'failed',
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: processedCount,
@@ -319,6 +321,7 @@ async function addTracksToLikedWithProgress(
           playlistName,
           trackId: track.spotifyTrackId,
           trackName: track.trackName,
+          trackStatus: 'completed',
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: processedCount,
@@ -349,6 +352,7 @@ async function addTracksToLikedWithProgress(
           playlistName,
           trackId: track.spotifyTrackId,
           trackName: track.trackName,
+          trackStatus: 'failed',
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: processedCount,

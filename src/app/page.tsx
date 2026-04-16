@@ -75,11 +75,11 @@ export default function Home() {
 					<a href="/documentation?section=Playlist%20Migration" className="relative rounded-lg border border-white/10 bg-zinc-900/60 p-5 hover:border-[var(--accent)] transition-colors">
 						<div className="w-10 h-10 rounded-xl bg-[var(--accent)]/15 grid place-items-center mb-3">🔁</div>
 						<h3 className="text-lg sm:text-xl font-semibold">Playlist Migration</h3>
-						<p className="text-sm text-zinc-300/90 mt-1">Effortlessly move playlists between Spotify and YouTube Music.</p>
+						<p className="text-sm text-zinc-300/90 mt-1">Move playlists and review every match with a live migration command center.</p>
 						<ul className="mt-3 space-y-1 text-sm text-zinc-300/90">
 							<li>✦ Cross‑platform compatibility</li>
 							<li>✦ Batch migration</li>
-							<li>✦ Metadata preservation</li>
+							<li>✦ Confidence analytics and retry prep</li>
 						</ul>
 						<div className="mt-4 inline-flex items-center gap-2 text-[var(--accent)] font-semibold">Learn More <span>→</span></div>
 					</a>

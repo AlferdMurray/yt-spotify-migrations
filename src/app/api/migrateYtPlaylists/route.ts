@@ -5,7 +5,8 @@ import { connectToDatabase } from '@/lib/mongoose';
 import { AppDetail } from '@/models/AppDetail';
 import { UserYtPlaylistMigrationMapping } from '@/models/UserYtPlaylistMigrationMapping';
 import { UserYtTrackMigrationMapping } from '@/models/UserYtTrackMigrationMapping';
-import { broadcastMigrationEvent, type MigrationEvent } from '@/app/api/migration-events/route';
+import { broadcastMigrationEvent } from '@/lib/migrationEvents';
+import { searchSpotifyTrack } from '@/lib/ytSpotifyMatcher';
 
 // Type definitions
 interface RequestBody {
@@ -37,20 +38,7 @@ interface YouTubeTrack {
   sourceYtTrackUri: string;
   sourceYtTrackUrl: string;
   sourceYtTrackThumbnail: string;
-}
-
-interface SpotifySearchResult {
-  tracks: {
-    items: {
-      id: string;
-      name: string;
-      uri: string;
-      external_urls: { spotify: string };
-      artists: { name: string }[];
-      album: { name: string; images?: { url: string }[] };
-      duration_ms: number;
-    }[];
-  };
+  sourceYtArtistName?: string;
 }
 
 // Generate Spotify access token from refresh token
@@ -89,55 +77,6 @@ async function getSpotifyProfile(accessToken: string): Promise<SpotifyProfile> {
 
   const response = await axios(config);
   return response.data;
-}
-
-
-// Simple search function - just search Spotify directly
-async function searchSpotifyTrack(accessToken: string, youtubeTitle: string): Promise<{ track: SpotifySearchResult['tracks']['items'][0] | null, confidence: number, searchQuery: string }> {
-  try {
-    const params = new URLSearchParams({
-      q: youtubeTitle.toLowerCase().endsWith('topic') ? youtubeTitle.slice(0, -6) : youtubeTitle,
-      type: 'track',
-      limit: '1',
-      market: 'US'
-    });
-
-    const config = {
-      method: 'GET' as const,
-      url: `https://api.spotify.com/v1/search?${params.toString()}`,
-      headers: {
-        Authorization: `Bearer ${accessToken}`
-      }
-    };
-
-    const response = await axios(config);
-    const data: SpotifySearchResult = response.data;
-    
-    if (data.tracks.items.length > 0) {
-      const track = data.tracks.items[0];
-      console.log(`✓ Found: "${track.artists.map(a => a.name).join(', ')} - ${track.name}"`);
-      return {
-        track,
-        confidence: 100, // Simple: if found, assume it's a good match
-        searchQuery: youtubeTitle
-      };
-    } else {
-      console.log(`✗ No results found for: "${youtubeTitle}"`);
-      return {
-        track: null,
-        confidence: 0,
-        searchQuery: youtubeTitle
-      };
-    }
-
-  } catch (error) {
-    console.error(`Error searching for track "${youtubeTitle}":`, error);
-    return {
-      track: null,
-      confidence: 0,
-      searchQuery: youtubeTitle
-    };
-  }
 }
 
 // Create a new playlist on Spotify
@@ -241,6 +180,9 @@ async function updateYtMigrationStatus(
       // Always store search metadata
       updateData.searchQuery = spotifyTrackData.searchQuery;
       updateData.matchConfidence = spotifyTrackData.matchConfidence || (spotifyTrackData.id ? 100 : 0);
+      updateData.matchStrategy = spotifyTrackData.matchStrategy || null;
+      updateData.matchNotes = spotifyTrackData.matchNotes || null;
+      updateData.migrationErrorMessage = spotifyTrackData.migrationErrorMessage || null;
     }
 
     await UserYtTrackMigrationMapping.updateOne(
@@ -261,6 +203,54 @@ async function updateYtMigrationStatus(
       { userId, ytPlaylistId },
       updateData
     );
+  }
+}
+
+async function updateMatchedTracksAfterTransfer(
+  userId: string,
+  ytPlaylistId: string,
+  matchedTracks: Array<{
+    ytTrack: YouTubeTrack;
+    spotifyTrack: {
+      id: string;
+      name: string;
+      uri: string;
+      external_urls: { spotify: string };
+      artists: { name: string }[];
+      album: { name: string; images?: { url: string }[] };
+      duration_ms: number;
+    };
+    confidence: number;
+    searchQuery: string;
+    matchStrategy: string;
+    matchNotes: string;
+  }>,
+  status: 'completed' | 'failed',
+  playlistName: string,
+  errorMessage?: string
+): Promise<void> {
+  for (const matchedTrack of matchedTracks) {
+    await updateYtMigrationStatus(userId, ytPlaylistId, status, matchedTrack.ytTrack.sourceYtTrackId, {
+      ...matchedTrack.spotifyTrack,
+      searchQuery: matchedTrack.searchQuery,
+      matchConfidence: matchedTrack.confidence,
+      matchStrategy: matchedTrack.matchStrategy,
+      matchNotes: matchedTrack.matchNotes,
+      migrationErrorMessage: errorMessage || null
+    });
+
+    broadcastMigrationEvent({
+      type: 'track_complete',
+      userId,
+      playlistId: ytPlaylistId,
+      playlistName,
+      trackId: matchedTrack.ytTrack.sourceYtTrackId,
+      trackName: matchedTrack.ytTrack.sourceYtTrackName,
+      trackStatus: status,
+      message: status === 'completed'
+        ? `Added to Spotify: ${matchedTrack.spotifyTrack.name}`
+        : `Failed to add: ${matchedTrack.ytTrack.sourceYtTrackName}`
+    });
   }
 }
 
@@ -322,7 +312,22 @@ async function migrateYtPlaylist(
     await updateYtMigrationStatus(userId, ytPlaylistId, 'in_progress');
 
     let newPlaylistId: string | undefined;
-    const foundTracks: any[] = [];
+    const foundTracks: Array<{
+      ytTrack: YouTubeTrack;
+      spotifyTrack: {
+        id: string;
+        name: string;
+        uri: string;
+        external_urls: { spotify: string };
+        artists: { name: string }[];
+        album: { name: string; images?: { url: string }[] };
+        duration_ms: number;
+      };
+      confidence: number;
+      searchQuery: string;
+      matchStrategy: string;
+      matchNotes: string;
+    }> = [];
     let tracksFound = 0;
     let tracksNotFound = 0;
 
@@ -338,22 +343,30 @@ async function migrateYtPlaylist(
           console.log(`  - Stored YouTube Artist: "${ytTrack.sourceYtArtistName}"`);
         }
 
-        const searchResult = await searchSpotifyTrack(spotifyToken, ytTrack.sourceYtTrackName + ' ' + ytTrack.sourceYtArtistName);
+        const searchResult = await searchSpotifyTrack(
+          spotifyToken,
+          ytTrack.sourceYtTrackName,
+          ytTrack.sourceYtArtistName
+        );
 
         if (searchResult.track) {
           foundTracks.push({
             ytTrack,
             spotifyTrack: searchResult.track,
             confidence: searchResult.confidence,
-            searchQuery: searchResult.searchQuery
+            searchQuery: searchResult.searchQuery,
+            matchStrategy: searchResult.matchStrategy,
+            matchNotes: searchResult.matchNotes
           });
           tracksFound++;
 
-          // Update track status to completed with enhanced data
-          await updateYtMigrationStatus(userId, ytPlaylistId, 'completed', ytTrack.sourceYtTrackId, {
+          // Track has a confident candidate, but is only completed once it lands on Spotify.
+          await updateYtMigrationStatus(userId, ytPlaylistId, 'in_progress', ytTrack.sourceYtTrackId, {
             ...searchResult.track,
             searchQuery: searchResult.searchQuery,
-            matchConfidence: searchResult.confidence
+            matchConfidence: searchResult.confidence,
+            matchStrategy: searchResult.matchStrategy,
+            matchNotes: searchResult.matchNotes
           });
 
           console.log(`✓ Found: "${searchResult.track.name}" by ${searchResult.track.artists.map(a => a.name).join(', ')} (${searchResult.confidence}% confidence)`);
@@ -363,7 +376,9 @@ async function migrateYtPlaylist(
           // Update track status to not_found with search details
           await updateYtMigrationStatus(userId, ytPlaylistId, 'not_found', ytTrack.sourceYtTrackId, {
             searchQuery: searchResult.searchQuery,
-            matchConfidence: searchResult.confidence
+            matchConfidence: searchResult.confidence,
+            matchStrategy: searchResult.matchStrategy,
+            matchNotes: searchResult.matchNotes
           });
 
           console.log(`✗ Not found: "${ytTrack.sourceYtTrackName}" (best match: ${searchResult.confidence}%)`);
@@ -377,13 +392,14 @@ async function migrateYtPlaylist(
           playlistName: playlistData.playlistName,
           trackId: ytTrack.sourceYtTrackId,
           trackName: ytTrack.sourceYtTrackName,
+          trackStatus: searchResult.track ? 'in_progress' : 'not_found',
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: i + 1,
             completedTracks: (progressInfo.completedTracks || 0) + i + 1
           } : undefined,
           message: searchResult.track ?
-            `Found: ${searchResult.track.name}` :
+            `Matched candidate: ${searchResult.track.name}` :
             `Not found: ${ytTrack.sourceYtTrackName}`
         });
 
@@ -392,47 +408,93 @@ async function migrateYtPlaylist(
         console.error(`Error processing track "${ytTrack.sourceYtTrackName}":`, error);
 
         // Update track status to failed
-        await updateYtMigrationStatus(userId, ytPlaylistId, 'failed', ytTrack.sourceYtTrackId);
+        await updateYtMigrationStatus(userId, ytPlaylistId, 'failed', ytTrack.sourceYtTrackId, {
+          migrationErrorMessage: error instanceof Error ? error.message : 'Unknown search error'
+        });
+
+        broadcastMigrationEvent({
+          type: 'track_complete',
+          userId,
+          playlistId: ytPlaylistId,
+          playlistName: playlistData.playlistName,
+          trackId: ytTrack.sourceYtTrackId,
+          trackName: ytTrack.sourceYtTrackName,
+          trackStatus: 'failed',
+          message: `Failed to process: ${ytTrack.sourceYtTrackName}`
+        });
       }
     }
 
     // Create Spotify playlist and add found tracks
     if (foundTracks.length > 0) {
       if (ytPlaylistId === 'liked') {
-        // Handle liked music
-        const trackIds = foundTracks.map(ft => ft.spotifyTrack.id);
-        await addTracksToSpotifyLiked(spotifyToken, trackIds);
-        console.log(`Added ${trackIds.length} tracks to Spotify liked songs`);
+        try {
+          const trackIds = foundTracks.map(ft => ft.spotifyTrack.id);
+          await addTracksToSpotifyLiked(spotifyToken, trackIds);
+          await updateMatchedTracksAfterTransfer(
+            userId,
+            ytPlaylistId,
+            foundTracks,
+            'completed',
+            playlistData.playlistName
+          );
+          console.log(`Added ${trackIds.length} tracks to Spotify liked songs`);
 
-        // Log confidence statistics for liked tracks
-        const avgConfidence = foundTracks.reduce((sum, ft) => sum + ft.confidence, 0) / foundTracks.length;
-        console.log(`Average match confidence for liked tracks: ${avgConfidence.toFixed(1)}%`);
+          const avgConfidence = foundTracks.reduce((sum, ft) => sum + ft.confidence, 0) / foundTracks.length;
+          console.log(`Average match confidence for liked tracks: ${avgConfidence.toFixed(1)}%`);
+        } catch (error) {
+          await updateMatchedTracksAfterTransfer(
+            userId,
+            ytPlaylistId,
+            foundTracks,
+            'failed',
+            playlistData.playlistName,
+            error instanceof Error ? error.message : 'Failed to add liked songs on Spotify'
+          );
+          throw error;
+        }
       } else {
-        // Handle regular playlist
-        const newPlaylist = await createSpotifyPlaylist(spotifyToken, playlistData.playlistName);
-        newPlaylistId = newPlaylist.id;
+        try {
+          const newPlaylist = await createSpotifyPlaylist(spotifyToken, playlistData.playlistName);
+          newPlaylistId = newPlaylist.id;
 
-        const trackUris = foundTracks.map(ft => ft.spotifyTrack.uri);
-        await addTracksToSpotifyPlaylist(spotifyToken, newPlaylistId, trackUris);
+          const trackUris = foundTracks.map(ft => ft.spotifyTrack.uri);
+          await addTracksToSpotifyPlaylist(spotifyToken, newPlaylistId, trackUris);
+          await updateMatchedTracksAfterTransfer(
+            userId,
+            ytPlaylistId,
+            foundTracks,
+            'completed',
+            playlistData.playlistName
+          );
 
-        // Log confidence statistics
-        const avgConfidence = foundTracks.reduce((sum, ft) => sum + ft.confidence, 0) / foundTracks.length;
-        const lowConfidenceTracks = foundTracks.filter(ft => ft.confidence < 70).length;
+          const avgConfidence = foundTracks.reduce((sum, ft) => sum + ft.confidence, 0) / foundTracks.length;
+          const lowConfidenceTracks = foundTracks.filter(ft => ft.confidence < 70).length;
 
-        console.log(`Created Spotify playlist "${newPlaylist.name}" with ${trackUris.length} tracks`);
-        console.log(`Average match confidence: ${avgConfidence.toFixed(1)}% (${lowConfidenceTracks} tracks below 70% confidence)`);
+          console.log(`Created Spotify playlist "${newPlaylist.name}" with ${trackUris.length} tracks`);
+          console.log(`Average match confidence: ${avgConfidence.toFixed(1)}% (${lowConfidenceTracks} tracks below 70% confidence)`);
 
-        // Update playlist with Spotify playlist info
-        await updateYtMigrationStatus(userId, ytPlaylistId, 'completed', undefined, {
-          playlistId: newPlaylistId,
-          playlistName: newPlaylist.name,
-          playlistUrl: `https://open.spotify.com/playlist/${newPlaylistId}`
-        });
+          await updateYtMigrationStatus(userId, ytPlaylistId, 'completed', undefined, {
+            playlistId: newPlaylistId,
+            playlistName: newPlaylist.name,
+            playlistUrl: `https://open.spotify.com/playlist/${newPlaylistId}`
+          });
+        } catch (error) {
+          await updateMatchedTracksAfterTransfer(
+            userId,
+            ytPlaylistId,
+            foundTracks,
+            'failed',
+            playlistData.playlistName,
+            error instanceof Error ? error.message : 'Failed to create or populate Spotify playlist'
+          );
+          throw error;
+        }
       }
     }
 
     // Update playlist status to completed
-    if (!newPlaylistId && ytPlaylistId !== 'liked') {
+    if (ytPlaylistId === 'liked' || !newPlaylistId) {
       await updateYtMigrationStatus(userId, ytPlaylistId, 'completed');
     }
 

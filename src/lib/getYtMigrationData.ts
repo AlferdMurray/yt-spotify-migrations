@@ -8,6 +8,7 @@ interface PlaylistTrack {
   trackUrl: string;
   thumbnail: string;
   status: 'pending' | 'completed' | 'not_found';
+  artists?: string[];
 }
 
 interface PlaylistSummary {
@@ -83,7 +84,8 @@ export async function getExistingYtMigrationData(userId: string): Promise<{
         uri: track.sourceYtTrackUri,
         trackUrl: track.sourceYtTrackUrl,
         thumbnail: track.sourceYtTrackThumbnail,
-        status: mapYtMigrationStatus(track.migrationStatus)
+        status: mapYtMigrationStatus(track.migrationStatus),
+        artists: track.sourceYtArtistName ? [track.sourceYtArtistName] : []
       });
     });
 
