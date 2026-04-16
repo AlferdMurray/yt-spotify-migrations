@@ -188,6 +188,10 @@ async function addTracksToPlaylistWithProgress(
           playlistName,
           trackId: track.spotifyTrackId,
           trackName: track.trackName,
+          status: 'completed',
+          targetTrackName: track.trackName,
+          targetTrackUrl: track.trackUrl,
+          targetTrackThumbnail: track.thumbnail,
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: processedCount,
@@ -223,6 +227,7 @@ async function addTracksToPlaylistWithProgress(
           playlistName,
           trackId: track.spotifyTrackId,
           trackName: track.trackName,
+          status: 'not_found',
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: processedCount,
@@ -319,6 +324,10 @@ async function addTracksToLikedWithProgress(
           playlistName,
           trackId: track.spotifyTrackId,
           trackName: track.trackName,
+          status: 'completed',
+          targetTrackName: track.trackName,
+          targetTrackUrl: track.trackUrl,
+          targetTrackThumbnail: track.thumbnail,
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: processedCount,
@@ -349,6 +358,7 @@ async function addTracksToLikedWithProgress(
           playlistName,
           trackId: track.spotifyTrackId,
           trackName: track.trackName,
+          status: 'not_found',
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: processedCount,

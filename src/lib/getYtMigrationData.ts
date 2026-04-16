@@ -8,6 +8,14 @@ interface PlaylistTrack {
   trackUrl: string;
   thumbnail: string;
   status: 'pending' | 'completed' | 'not_found';
+  sourceYtArtistName?: string;
+  targetTrackName?: string;
+  targetTrackUrl?: string;
+  targetTrackArtists?: string[];
+  targetTrackAlbum?: string;
+  targetTrackThumbnail?: string;
+  searchQuery?: string;
+  matchConfidence?: number | null;
 }
 
 interface PlaylistSummary {
@@ -30,6 +38,20 @@ function mapYtMigrationStatus(migrationStatus: string): 'pending' | 'completed' 
     case 'in_progress':
     default:
       return 'pending';
+  }
+}
+
+function parseSpotifyArtists(artists?: string | null): string[] {
+  if (!artists) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(artists);
+    return Array.isArray(parsed) ? parsed.filter((artist): artist is string => typeof artist === 'string') : [];
+  } catch (error) {
+    console.warn('Failed to parse Spotify artists for migration track:', error);
+    return [];
   }
 }
 
@@ -64,10 +86,15 @@ export async function getExistingYtMigrationData(userId: string): Promise<{
         sourceYtTrackUri: 1,
         sourceYtTrackUrl: 1,
         sourceYtTrackThumbnail: 1,
+        sourceYtArtistName: 1,
         migrationStatus: 1,
-        targetSpotifyTrackId: 1,
         targetSpotifyTrackName: 1,
-        targetSpotifyTrackUrl: 1
+        targetSpotifyTrackUrl: 1,
+        targetSpotifyTrackThumbnail: 1,
+        targetSpotifyArtists: 1,
+        targetSpotifyAlbum: 1,
+        searchQuery: 1,
+        matchConfidence: 1
       }
     ).lean();
 
@@ -83,7 +110,15 @@ export async function getExistingYtMigrationData(userId: string): Promise<{
         uri: track.sourceYtTrackUri,
         trackUrl: track.sourceYtTrackUrl,
         thumbnail: track.sourceYtTrackThumbnail,
-        status: mapYtMigrationStatus(track.migrationStatus)
+        status: mapYtMigrationStatus(track.migrationStatus),
+        sourceYtArtistName: track.sourceYtArtistName || undefined,
+        targetTrackName: track.targetSpotifyTrackName || undefined,
+        targetTrackUrl: track.targetSpotifyTrackUrl || undefined,
+        targetTrackArtists: parseSpotifyArtists(track.targetSpotifyArtists),
+        targetTrackAlbum: track.targetSpotifyAlbum || undefined,
+        targetTrackThumbnail: track.targetSpotifyTrackThumbnail || undefined,
+        searchQuery: track.searchQuery || undefined,
+        matchConfidence: typeof track.matchConfidence === 'number' ? track.matchConfidence : null
       });
     });
 

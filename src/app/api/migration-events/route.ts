@@ -4,12 +4,21 @@ import { NextRequest } from 'next/server';
 const connections = new Map<string, ReadableStreamDefaultController>();
 
 interface MigrationEvent {
-  type: 'start' | 'playlist_start' | 'playlist_complete' | 'playlist_error' | 'track_complete' | 'complete' | 'error';
+  type: 'connected' | 'start' | 'playlist_start' | 'playlist_complete' | 'playlist_error' | 'track_complete' | 'complete' | 'error';
   userId: string;
   playlistId?: string;
   playlistName?: string;
   trackId?: string;
   trackName?: string;
+  status?: 'pending' | 'completed' | 'not_found';
+  sourceArtistName?: string;
+  searchQuery?: string;
+  matchConfidence?: number | null;
+  targetTrackName?: string;
+  targetTrackUrl?: string;
+  targetTrackArtists?: string[];
+  targetTrackAlbum?: string;
+  targetTrackThumbnail?: string;
   progress?: {
     currentPlaylist: number;
     totalPlaylists: number;

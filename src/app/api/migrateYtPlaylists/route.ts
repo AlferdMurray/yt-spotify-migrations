@@ -377,6 +377,15 @@ async function migrateYtPlaylist(
           playlistName: playlistData.playlistName,
           trackId: ytTrack.sourceYtTrackId,
           trackName: ytTrack.sourceYtTrackName,
+          status: searchResult.track ? 'completed' : 'not_found',
+          sourceArtistName: ytTrack.sourceYtArtistName,
+          searchQuery: searchResult.searchQuery,
+          matchConfidence: searchResult.confidence,
+          targetTrackName: searchResult.track?.name,
+          targetTrackUrl: searchResult.track?.external_urls?.spotify,
+          targetTrackArtists: searchResult.track?.artists?.map(artist => artist.name) || [],
+          targetTrackAlbum: searchResult.track?.album?.name,
+          targetTrackThumbnail: searchResult.track?.album?.images?.[0]?.url,
           progress: progressInfo ? {
             ...progressInfo,
             currentTrack: i + 1,
@@ -393,6 +402,23 @@ async function migrateYtPlaylist(
 
         // Update track status to failed
         await updateYtMigrationStatus(userId, ytPlaylistId, 'failed', ytTrack.sourceYtTrackId);
+
+        broadcastMigrationEvent({
+          type: 'track_complete',
+          userId,
+          playlistId: ytPlaylistId,
+          playlistName: playlistData.playlistName,
+          trackId: ytTrack.sourceYtTrackId,
+          trackName: ytTrack.sourceYtTrackName,
+          status: 'not_found',
+          sourceArtistName: ytTrack.sourceYtArtistName,
+          progress: progressInfo ? {
+            ...progressInfo,
+            currentTrack: i + 1,
+            completedTracks: (progressInfo.completedTracks || 0) + i + 1
+          } : undefined,
+          message: `Failed: ${ytTrack.sourceYtTrackName}`
+        });
       }
     }
 
